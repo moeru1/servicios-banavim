@@ -1,0 +1,46 @@
+# Byte-compiled, optimized, and DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# VSCode / JetBrains
+.vscode/
+.idea/
+
+# Logs and databases
+*.log
+*.sqlite3
+
+# Test
+.pytest_cache/
+
+# Environment variables
+.env
+.env.*
+
+# Playwright and debug artifacts
+debug_*.html
+debug_*.png
+playwright-report/
+
+# Database
+*.db
+
+# Example data
+example_payload.json
+
+# OS files
+Thumbs.db
+.DS_Store
