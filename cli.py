@@ -12,7 +12,7 @@ from config import FORM_REGISTRY
 from domain.models import ExecutionMode, FormPayload, LoginCredentials
 from domain.db import Victim, init_db
 from automation.runner import run_submission
-from automation.searcher import search_by_name, BANAVIMSearcher, pick_result
+from automation.searcher import search_by_name, search_by_euv, BANAVIMSearcher, pick_result
 from automation.extractor import BANAVIMExtractor
 
 app = typer.Typer(
@@ -247,6 +247,68 @@ def batch_search(
     typer.echo(f"  Not found: {not_found}")
     if errors:
         typer.secho(f"  Errors: {errors}", fg=typer.colors.RED)
+
+
+@app.command()
+def search_euv(
+    prefix: str = typer.Option(..., "--prefix", "-p", help="EUV prefix to search for (e.g. EUV140145)"),
+    all_pages: bool = typer.Option(True, "--all-pages / --page-only", "-a", help="Collect results from all pages (default) or only first page"),
+    db_path: str = typer.Option("sqlite:///banavim.db", "--db", help="SQLite database path"),
+):
+    """Search BANAVIM by EUV prefix and save results to the database."""
+    username = os.getenv("USER")
+    password = os.getenv("PASSWORD")
+    if not username or not password:
+        typer.secho("Missing USER/PASSWORD environment variables.", fg=typer.colors.RED)
+        raise typer.Exit(1)
+
+    typer.secho(f"Searching BANAVIM for EUV prefix: {prefix}", fg=typer.colors.CYAN)
+
+    results = asyncio.run(
+        search_by_euv(
+            euv_prefix=prefix,
+            all_pages=all_pages,
+            username=username,
+            password=password,
+        )
+    )
+
+    if not results:
+        typer.secho("No results found.", fg=typer.colors.YELLOW)
+        raise typer.Exit(0)
+
+    typer.secho(f"Found {len(results)} result(s):", fg=typer.colors.GREEN)
+    for r in results:
+        typer.echo(f"  EUV: {r['euv']}  |  {r['nombre']} {r['apellido_paterno']} {r['apellido_materno']}  |  CURP: {r.get('curp', '')}")
+
+    _, session = init_db(db_path)
+    try:
+        saved = 0
+        updated = 0
+        for r in results:
+            existing = session.query(Victim).filter_by(euv=r["euv"]).first()
+            if existing:
+                for field in ("fecha_nacimiento", "ultimo_hecho", "curp"):
+                    val = r.get(field, "")
+                    if val and getattr(existing, field, None) != val:
+                        setattr(existing, field, val)
+                        updated += 1
+                continue
+            victim = Victim(
+                euv=r["euv"],
+                nombre=r["nombre"],
+                apellido_paterno=r["apellido_paterno"],
+                apellido_materno=r["apellido_materno"],
+                fecha_nacimiento=r.get("fecha_nacimiento", ""),
+                ultimo_hecho=r.get("ultimo_hecho", ""),
+                curp=r.get("curp", ""),
+            )
+            session.add(victim)
+            saved += 1
+        session.commit()
+        typer.secho(f"Saved {saved} new record(s), updated {updated} existing record(s) in {db_path}.", fg=typer.colors.GREEN)
+    finally:
+        session.close()
 
 
 @app.command()
